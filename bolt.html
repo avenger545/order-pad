@@ -694,7 +694,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         </div>
       </div>
       <div class="chips" id="chips"></div>
-      <section class="prep-board"><h2 class="sec">Total items to prepare</h2><ul id="prepList" class="prep-list"></ul><p id="prepEmpty" class="muted">No items waiting to be prepared.</p></section>
+      <section class="prep-board"><h2 class="sec">Preparing</h2><ul id="prepList" class="prep-list"></ul><p id="prepEmpty" class="muted">No items waiting to be prepared.</p></section>
       <ul class="orders" id="orders"></ul>
       <div class="empty" id="noOrders" hidden></div>
     </section>
@@ -1274,7 +1274,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     var open = all.filter(function (o) { return o.status !== 'done'; });
     var done = all.filter(function (o) { return o.status === 'done'; });
     var prep = {};
-    open.forEach(function (o) { (o.lines || []).forEach(function (line, index) {
+    open.filter(function (o) { return o.prepAdded === true; }).forEach(function (o) { (o.lines || []).forEach(function (line) {
       var remaining = Math.max(0, Number(line.qty || 0) - Number(line.prepared || 0));
       if (!remaining) return;
       var key = String(line.name || '').trim().toLowerCase();
@@ -1320,7 +1320,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         '<div class="o-foot"><div class="o-meta"><span class="mono">' + esc(when(o.createdAt || Date.now())) + (o.editedAt ? ' · edited ' + esc(clock(o.editedAt)) : '') + '</span>' +
         (typeof o.total === 'number' ? '<span>Total <b class="mono">' + money(o.total) + '</b></span>' : '') + '</div>' +
         '<div class="o-actions">' +
-        '' +
+        (!isDone ? '<button class="btn sm primary" type="button" data-act="prep-add"' + (o.prepAdded === true ? ' disabled' : '') + '>' + (o.prepAdded === true ? 'Added to Preparing' : 'Add to Preparing') + '</button>' : '') +
         '<button class="btn sm' + (isDone ? '' : ' primary') + '" type="button" data-act="toggle">' + (isDone ? 'Reopen' : 'Mark done') + '</button>' +
         '<button class="btn sm" type="button" data-act="edit">Edit</button>' +
         '<button class="btn sm danger' + (armed ? ' armed' : '') + '" type="button" data-act="del">' + (armed ? 'Tap again to delete' : 'Delete') + '</button>' +
@@ -2138,7 +2138,11 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var id = b.closest('.order').dataset.id;
     var o = state.orders.find(function (x) { return x.id === id; }); if (!o) return;
-    if (b.dataset.act === 'toggle') {
+    if (b.dataset.act === 'prep-add') {
+      if (o.status === 'done' || o.prepAdded === true) return;
+      b.disabled = true;
+      guarded(function () { return put('orders', Object.assign({}, o, { prepAdded: true })); }, 'Order added to Preparing');
+    } else if (b.dataset.act === 'toggle') {
       var next = o.status === 'done' ? 'open' : 'done';
       guarded(function () { return put('orders', Object.assign({}, o, { status: next })); });
     } else if (b.dataset.act === 'edit') {
@@ -2154,7 +2158,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
   $('prepList').addEventListener('click', async function (e) {
     var b = e.target.closest('button[data-prep-name]'); if (!b) return;
     var name = b.dataset.prepName;
-    var pending = state.orders.filter(function(o){ return o.status !== 'done'; });
+    var pending = state.orders.filter(function(o){ return o.status !== 'done' && o.prepAdded === true; });
     var changes = [];
     pending.forEach(function(o){
       var lines = (o.lines || []).map(function(line){
