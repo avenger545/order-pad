@@ -198,3 +198,28 @@ Existing orders without a deadline have no timer. Restaurant orders are unchange
 This does not connect to the Bolt app: enter its preparation time manually.
 Keep device clocks accurate. After uploading all files to GitHub, refresh every device.
 No new Firestore rules are required for this update.
+
+
+ORDER PAD — MENU / PREPARATION UPDATE
+
+- Menu items now have three categories: Sandwiches, Fries and Soft Drinks.
+- New items default to Sandwiches and can be assigned to any category.
+- The order picker groups items by category and uses a compact three-column grid
+  on larger screens (two columns on narrow phones).
+- Active orders include a live Total items to prepare list. Matching item names
+  are combined across active orders. Mark done removes the remaining quantity
+  from the preparation list by recording prepared quantities on the order lines;
+  it does NOT mark the customer order done or delete/change its customer details.
+- Automatic receipt printing and the order print button have been removed.
+  Receipt printer settings are hidden. Payment selection and payment records
+  remain unchanged.
+- Existing shifts, worker hours, payments, orders, and closed-day history are
+  retained. No Firestore rules changes are required for this update.
+
+DEPLOYMENT
+1. Back up your current GitHub Pages files before replacing them.
+2. Extract this ZIP and upload all included website files to the published folder
+   in avenger545/order-pad, keeping index.html at the published root.
+3. Do NOT replace or clear Firestore collections. The included firestore.rules
+   is unchanged; do not republish rules for this update.
+4. After GitHub Pages finishes deploying, refresh the app on each device.

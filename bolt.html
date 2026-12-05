@@ -24,6 +24,22 @@ body { margin: 0; }
 .sales-channels #boltChannel[aria-current="page"] { background:#177942; color:white; border-color:#177942; }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
+
+/* Menu categories and compact three-column item grid */
+.menu-category { list-style:none; margin: 0 0 12px; }
+.menu-category h3 { margin: 8px 0; font-size: 1rem; }
+.category-grid { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.category-grid .pick { min-width:0; display:flex; flex-direction:column; align-items:stretch; padding:8px; gap:7px; }
+.category-grid .pk-name { font-size:.92rem; }
+.category-grid .stepper { justify-content:center; }
+.item-category { display:block; font-size:.78rem; opacity:.7; }
+.prep-board { border:1px solid var(--line); background:var(--surface); border-radius:12px; padding:12px; margin:12px 0; }
+.prep-list { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+.prep-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+.prep-row small { display:block; opacity:.7; }
+.muted { opacity:.65; }
+@media(max-width:520px){ .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
 </style>
 <title>Order Pad</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -555,7 +571,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         </div>
         <div class="field"><label>Currency</label><div class="seg" id="curSeg"></div></div>
       </div>
-      <div class="setcard">
+      <div class="setcard" id="receiptPrinterSettings" hidden>
         <h3>Receipt printer</h3>
         <div class="field"><label for="receiptWidth">Paper width</label>
           <select id="receiptWidth"><option value="58">58 mm</option><option value="80">80 mm</option></select>
@@ -678,6 +694,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         </div>
       </div>
       <div class="chips" id="chips"></div>
+      <section class="prep-board"><h2 class="sec">Total items to prepare</h2><ul id="prepList" class="prep-list"></ul><p id="prepEmpty" class="muted">No items waiting to be prepared.</p></section>
       <ul class="orders" id="orders"></ul>
       <div class="empty" id="noOrders" hidden></div>
     </section>
@@ -803,6 +820,10 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
           <input id="itemName" type="text" placeholder="e.g. Cheese bread" maxlength="80">
         </div>
         <div class="field">
+          <label for="itemCategory">Category</label>
+          <select id="itemCategory"><option value="Sandwiches">Sandwiches</option><option value="Fries">Fries</option><option value="Soft Drinks">Soft Drinks</option></select>
+        </div>
+        <div class="field">
           <label for="itemPrice">Price <span class="opt">optional</span></label>
           <input id="itemPrice" type="text" inputmode="decimal" placeholder="0.00" maxlength="12">
         </div>
@@ -821,7 +842,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
 </div>
 <dialog id="paymentDialog" aria-labelledby="paymentTitle" aria-describedby="paymentHint">
   <h2 id="paymentTitle">How will the customer pay?</h2>
-  <p id="paymentHint">Choose a payment method to save the order and open its receipt for printing.</p>
+  <p id="paymentHint">Choose a payment method to save the order.</p>
   <div class="payment-choices">
     <button class="btn primary" type="button" data-payment="cash">Cash</button>
     <button class="btn primary" type="button" data-payment="card">Card</button>
@@ -1075,7 +1096,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
   function sortedItems() { return channelRecords(state.items, SALES_CHANNEL).slice().sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }); }
   function pickList() {
     var list = sortedItems().map(function (i) {
-      return { key: i.id, name: i.name, price: typeof i.price === 'number' ? i.price : null };
+      return { key: i.id, name: i.name, price: typeof i.price === 'number' ? i.price : null, category: i.category || 'Sandwiches' };
     });
     if (state.editId) {
       var o = state.orders.find(function (x) { return x.id === state.editId; });
@@ -1083,8 +1104,8 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         (o.lines || []).forEach(function (l, idx) {
           var m = list.find(function (p) { return p.name === l.name && !p.gone; });
           var price = typeof l.price === 'number' ? l.price : null;
-          if (m) { if (!m.fromOrder) { m.price = price; m.fromOrder = true; } }
-          else list.push({ key: 'x:' + idx, name: l.name, price: price, gone: true });
+          if (m) { if (!m.fromOrder) { m.price = price; m.category = l.category || m.category || 'Sandwiches'; m.fromOrder = true; } }
+          else list.push({ key: 'x:' + idx, name: l.name, price: price, category: l.category || 'Sandwiches', gone: true });
         });
       }
     }
@@ -1178,17 +1199,15 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     $('goItems').hidden = state.worker;
     $('noItemsText').textContent = state.worker ? 'No items yet. Ask the owner to add the items.' : 'Add what you sell first, then you can take orders.';
     if (!state.loaded) { ul.innerHTML = '<li class="loading">Loading your items…</li>'; return; }
-    ul.innerHTML = pickList().map(function (p) {
-      var q = state.qty[p.key] || 0;
-      var price = typeof p.price === 'number' ? '<span class="pk-price mono">' + money(p.price) + (p.gone ? ' · no longer on your list' : '') + '</span>'
-        : (p.gone ? '<span class="pk-price">No longer on your list</span>' : '');
-      return '<li class="pick' + (q > 0 ? ' on' : '') + '" data-id="' + esc(p.key) + '">' +
-        '<div class="pk-main"><span class="pk-name">' + esc(p.name) + '</span>' + price + '</div>' +
-        '<div class="stepper">' +
-        '<button type="button" data-act="dec" aria-label="Remove one ' + esc(p.name) + '"' + (q === 0 ? ' disabled' : '') + '>−</button>' +
-        '<output aria-live="off">' + q + '</output>' +
-        '<button type="button" data-act="inc" aria-label="Add one ' + esc(p.name) + '">+</button>' +
-        '</div></li>';
+    var picks = pickList(), cats = ['Sandwiches', 'Fries', 'Soft Drinks'];
+    ul.innerHTML = cats.map(function (cat) {
+      var rows = picks.filter(function (p) { return (p.category || 'Sandwiches') === cat; });
+      if (!rows.length) return '';
+      return '<li class="menu-category"><h3>' + cat + '</h3><ul class="category-grid">' + rows.map(function (p) {
+        var q = state.qty[p.key] || 0;
+        var price = typeof p.price === 'number' ? '<span class="pk-price mono">' + money(p.price) + (p.gone ? ' · no longer on your list' : '') + '</span>' : (p.gone ? '<span class="pk-price">No longer on your list</span>' : '');
+        return '<li class="pick' + (q > 0 ? ' on' : '') + '" data-id="' + esc(p.key) + '"><div class="pk-main"><span class="pk-name">' + esc(p.name) + '</span>' + price + '</div><div class="stepper"><button type="button" data-act="dec" aria-label="Remove one ' + esc(p.name) + '"' + (q === 0 ? ' disabled' : '') + '>−</button><output aria-live="off">' + q + '</output><button type="button" data-act="inc" aria-label="Add one ' + esc(p.name) + '">+</button></div></li>';
+      }).join('') + '</ul></li>';
     }).join('');
   }
 
@@ -1254,6 +1273,19 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     var all = (orderChannelFilter === 'all' ? state.orders : channelRecords(state.orders, orderChannelFilter)).slice().sort(byNew);
     var open = all.filter(function (o) { return o.status !== 'done'; });
     var done = all.filter(function (o) { return o.status === 'done'; });
+    var prep = {};
+    open.forEach(function (o) { (o.lines || []).forEach(function (line, index) {
+      var remaining = Math.max(0, Number(line.qty || 0) - Number(line.prepared || 0));
+      if (!remaining) return;
+      var key = String(line.name || '').trim().toLowerCase();
+      if (!prep[key]) prep[key] = { name: line.name, qty: 0, category: line.category || 'Sandwiches' };
+      prep[key].qty += remaining;
+    }); });
+    var prepRows = Object.keys(prep).map(function (k) { return prep[k]; }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+    $('prepList').innerHTML = prepRows.map(function (p) {
+      return '<li class="prep-row"><span><b>' + esc(p.qty) + '×</b> ' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><button class="btn sm primary" type="button" data-prep-name="' + esc(p.name) + '">Mark done</button></li>';
+    }).join('');
+    $('prepEmpty').hidden = prepRows.length > 0;
     var chips = [['open', 'Open', open.length], ['done', 'Done', done.length], ['all', 'All', all.length]];
     $('chips').innerHTML = chips.map(function (c) {
       return '<button class="chip" type="button" data-filter="' + c[0] + '" aria-pressed="' + (state.filter === c[0]) + '">' +
@@ -1288,7 +1320,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
         '<div class="o-foot"><div class="o-meta"><span class="mono">' + esc(when(o.createdAt || Date.now())) + (o.editedAt ? ' · edited ' + esc(clock(o.editedAt)) : '') + '</span>' +
         (typeof o.total === 'number' ? '<span>Total <b class="mono">' + money(o.total) + '</b></span>' : '') + '</div>' +
         '<div class="o-actions">' +
-        '<button class="btn sm" type="button" data-act="print">Print receipt</button>' +
+        '' +
         '<button class="btn sm' + (isDone ? '' : ' primary') + '" type="button" data-act="toggle">' + (isDone ? 'Reopen' : 'Mark done') + '</button>' +
         '<button class="btn sm" type="button" data-act="edit">Edit</button>' +
         '<button class="btn sm danger' + (armed ? ' armed' : '') + '" type="button" data-act="del">' + (armed ? 'Tap again to delete' : 'Delete') + '</button>' +
@@ -1515,7 +1547,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
   function choosePayment() {
     return new Promise(function (resolve) {
       var dialog = $('paymentDialog');
-      $('paymentHint').textContent = state.editId ? 'Choose the payment method for this order. Saving changes will not print another receipt.' : 'Choose a payment method to save the order and open its receipt for printing.';
+      $('paymentHint').textContent = state.editId ? 'Choose the payment method for this order.' : 'Choose a payment method to save the order.';
       dialog.returnValue = '';
       dialog.addEventListener('close', function () { resolve(dialog.returnValue); }, { once: true });
       dialog.showModal();
@@ -1551,7 +1583,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     var total = 0, priced = false;
     var lines = picked.map(function (p) {
       var q = state.qty[p.key];
-      var line = { name: p.name, qty: q, price: typeof p.price === 'number' ? p.price : null };
+      var line = { name: p.name, qty: q, price: typeof p.price === 'number' ? p.price : null, category: p.category || 'Sandwiches', prepared: 0 };
       if (line.price !== null) { total += q * line.price; priced = true; }
       return line;
     });
@@ -1583,7 +1615,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
       state.qty = {}; $('cust').value = ''; $('note').value = ''; $('boltPrepMinutes').value = '';
       newChannelDrafts[SALES_CHANNEL] = null;
       state.filter = 'open'; orderChannelFilter = 'all'; setTab('orders');
-      await printOrder(order);
+
     } else { renderSummary(); }
   }
 
@@ -1717,7 +1749,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
       if (!isFinite(price) || price < 0) { toast('Price must be a number like 4.50.'); $('itemPrice').focus(); return; }
       price = Math.round(price * 100) / 100;
     }
-    var item = { id: newId(), name: name, price: price, createdAt: Date.now() };
+    var item = { id: newId(), name: name, price: price, category: $('itemCategory').value || 'Sandwiches', createdAt: Date.now() };
     var ok = await guarded(function () { return put('items', item); }, name + ' added');
     if (ok) { $('itemName').value = ''; $('itemPrice').value = ''; $('itemName').focus(); }
   }
@@ -2106,9 +2138,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var id = b.closest('.order').dataset.id;
     var o = state.orders.find(function (x) { return x.id === id; }); if (!o) return;
-    if (b.dataset.act === 'print') {
-      printOrder(o);
-    } else if (b.dataset.act === 'toggle') {
+    if (b.dataset.act === 'toggle') {
       var next = o.status === 'done' ? 'open' : 'done';
       guarded(function () { return put('orders', Object.assign({}, o, { status: next })); });
     } else if (b.dataset.act === 'edit') {
@@ -2119,6 +2149,30 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
       disarm();
       guarded(function () { return remove('orders', id); }, 'Order deleted');
     }
+  });
+
+  $('prepList').addEventListener('click', async function (e) {
+    var b = e.target.closest('button[data-prep-name]'); if (!b) return;
+    var name = b.dataset.prepName;
+    var pending = state.orders.filter(function(o){ return o.status !== 'done'; });
+    var changes = [];
+    pending.forEach(function(o){
+      var lines = (o.lines || []).map(function(line){
+        if (String(line.name || '').toLowerCase() === name.toLowerCase()) {
+          var left = Math.max(0, Number(line.qty || 0) - Number(line.prepared || 0));
+          if (left) return Object.assign({}, line, { prepared: Number(line.prepared || 0) + left });
+        }
+        return line;
+      });
+      if (lines.some(function(line,i){ return line !== (o.lines || [])[i]; })) changes.push(Object.assign({}, o, { lines: lines }));
+    });
+    if (!changes.length) return;
+    b.disabled = true;
+    for (var i = 0; i < changes.length; i++) {
+      var ok = await guarded(function(order){ return function(){ return put('orders', order); }; }(changes[i]), '');
+      if (!ok) break;
+    }
+    toast('Prepared items marked done. Customer orders remain active.');
   });
 
   $('dayList').addEventListener('click', function (e) {
@@ -2143,6 +2197,9 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
       var item = state.items.find(function (x) { return x.id === id; }); if (!item) return;
       var name = window.prompt('Item name', item.name); if (name === null) return;
       name = name.trim(); if (!name) { toast('Type an item name.'); return; }
+      var category = window.prompt('Category: Sandwiches, Fries, or Soft Drinks', item.category || 'Sandwiches');
+      if (category === null) return;
+      category = ['Sandwiches', 'Fries', 'Soft Drinks'].indexOf(category.trim()) >= 0 ? category.trim() : 'Sandwiches';
       var raw = window.prompt('Price (leave blank for no price)', typeof item.price === 'number' ? String(item.price) : '');
       if (raw === null) return;
       raw = raw.trim().replace(',', '.');
@@ -2150,7 +2207,7 @@ input:focus-visible { outline-offset: 0; border-color: var(--accent); }
       if (price !== null && (!isFinite(price) || price < 0)) { toast('Enter a valid price.'); return; }
       if (price !== null) price = Math.round(price * 100) / 100;
       disarm();
-      guarded(function () { return put('items', Object.assign({}, item, { name: name, price: price })); }, 'Item updated');
+      guarded(function () { return put('items', Object.assign({}, item, { name: name, price: price, category: category })); }, 'Item updated');
       return;
     }
     if (state.armed !== key) { arm(key); return; }
